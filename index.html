@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Объекты связи Рыбно-Слободского района</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root{
+    --bg:#0f172a; --panel:#111c33; --panel-2:#16233d; --line:#22304d;
+    --text:#e8eef9; --muted:#93a4c3; --accent:#3ea0ff; --good:#19c37d; --bad:#ef4444;
+    --house:#ff7a1a; --termo:#8b5cf6; --cont:#14b8a6; --bs:#22c55e;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{font:14px/1.45 "Segoe UI",Roboto,Arial,sans-serif;color:var(--text);background:var(--bg)}
+  #map{position:absolute;inset:0;z-index:1}
+
+  /* ---------- панель ---------- */
+  .topbar{
+    position:absolute;z-index:1000;left:12px;top:12px;
+    background:rgba(17,28,51,.94);border:1px solid var(--line);border-radius:14px;
+    padding:12px 14px;backdrop-filter:blur(8px);box-shadow:0 10px 30px rgba(0,0,0,.35);
+    width:330px;max-width:calc(100vw - 24px);
+  }
+  .topbar h1{margin:0 0 2px;font-size:16px;letter-spacing:.2px}
+  .topbar .sub{color:var(--muted);font-size:11.5px;margin-bottom:10px}
+  .stats{display:flex;gap:8px;margin-bottom:10px}
+  .stat{flex:1;background:var(--panel-2);border:1px solid var(--line);border-radius:10px;padding:7px 9px}
+  .stat b{display:block;font-size:18px;line-height:1.1}
+  .stat span{color:var(--muted);font-size:10.5px}
+  .stat.bad b{color:#ff8a8a}
+  .filters{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+  .chip{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:999px;
+    border:1px solid var(--line);background:var(--panel-2);cursor:pointer;user-select:none;font-size:12px}
+  .chip input{display:none}
+  .chip .d{width:9px;height:9px;border-radius:50%;background:#888}
+  .chip.off{opacity:.42}
+  .chip:has(input:checked){border-color:#3a4d75}
+  .row{display:flex;gap:8px;align-items:center;margin-top:9px}
+  .toggle{display:flex;align-items:center;gap:7px;cursor:pointer;user-select:none;font-size:12.5px}
+  .toggle input{accent-color:var(--accent);width:15px;height:15px}
+  .search{width:100%;margin-top:9px;padding:7px 10px;border-radius:9px;border:1px solid var(--line);
+    background:var(--panel-2);color:var(--text);outline:none;font-size:13px}
+  .search::placeholder{color:#6d7f9f}
+  .search:focus{border-color:var(--accent)}
+  .btn{flex:1;padding:6px 10px;border-radius:9px;border:1px solid var(--line);background:var(--panel-2);
+    color:var(--text);font-size:12.5px;cursor:pointer}
+  .btn:hover{background:#1d2c4a}
+
+  /* ---------- список ---------- */
+  .list{max-height:calc(100vh - 300px);min-height:60px;overflow:auto;margin-top:10px;
+    border-top:1px solid var(--line);padding-top:8px}
+  .list-item{display:flex;gap:9px;align-items:center;padding:6px;border-radius:9px;cursor:pointer}
+  .list-item:hover{background:var(--panel-2)}
+  .list-item .ic{width:26px;height:26px;flex:0 0 26px;border-radius:50%;display:flex;align-items:center;
+    justify-content:center;font-size:12px;font-weight:600;color:#fff}
+  .list-item .t{font-size:13px;line-height:1.25}
+  .list-item .s{font-size:11px;color:var(--muted)}
+  .list-item .warn-dot{width:8px;height:8px;border-radius:50%;background:var(--bad);flex:0 0 8px;margin-left:auto}
+  .empty{color:var(--muted);font-size:12px;padding:6px 2px}
+
+  /* ---------- маркеры ---------- */
+  .pin{
+    width:30px;height:30px;border-radius:50% 50% 50% 6px;transform:rotate(45deg);
+    border:2px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.45);
+    display:flex;align-items:center;justify-content:center;position:relative;
+  }
+  .pin span{transform:rotate(-45deg);font-size:12px;font-weight:700;line-height:1;color:#fff}
+  .pin .flag{position:absolute;right:-3px;top:-3px;width:11px;height:11px;border-radius:50%;
+    background:var(--bad);border:1.5px solid #fff;transform:rotate(-45deg)}
+  .pin.house{background:linear-gradient(145deg,#ff9d4d,#ff6a00)}
+  .pin.termo{background:linear-gradient(145deg,#a78bfa,#6d28d9)}
+  .pin.cont{background:linear-gradient(145deg,#2dd4bf,#0d9488)}
+  .pin.bs{background:linear-gradient(145deg,#4ade80,#16a34a)}
+  .village-dot{width:9px;height:9px;border-radius:50%;background:#7fb3ff;border:1.5px solid #0f172a;
+    box-shadow:0 0 0 1px rgba(127,179,255,.35)}
+  .leaflet-tooltip.vlabel{background:rgba(15,23,42,.85);border:none;color:#dbe7ff;font-size:11px;
+    padding:2px 6px;border-radius:6px;box-shadow:none}
+  .leaflet-tooltip.vlabel:before{display:none}
+
+  /* ---------- подсказка при наведении ---------- */
+  .leaflet-tooltip.atc-tip{
+    background:#fff;color:#0f172a;border:none;border-radius:12px;padding:0;overflow:hidden;
+    box-shadow:0 14px 34px rgba(0,0,0,.45);width:250px;white-space:normal;
+  }
+  .leaflet-tooltip.atc-tip:before{display:none}
+  .atc-tip img{width:100%;height:132px;object-fit:cover;display:block;background:#000}
+  .atc-tip .cap{padding:8px 10px}
+  .atc-tip .cap b{display:block;font-size:13px}
+  .atc-tip .cap i{font-style:normal;color:#66748d;font-size:11px;display:block}
+  .atc-tip .chipx{display:inline-block;margin-top:4px;font-size:10px;padding:1px 6px;border-radius:999px;
+    background:#eef2f9;color:#41506b}
+
+  /* ---------- попап ---------- */
+  .leaflet-popup-content-wrapper{background:#111c33;color:var(--text);border-radius:14px;
+    border:1px solid var(--line);box-shadow:0 18px 50px rgba(0,0,0,.5)}
+  .leaflet-popup-tip{background:#111c33;border:1px solid var(--line)}
+  .leaflet-popup-content{margin:14px}
+  .pop h3{margin:0 0 1px;font-size:15px}
+  .pop .meta{color:var(--muted);font-size:12px;margin-bottom:9px}
+  .pop table{width:100%;border-collapse:collapse;font-size:12px;margin-bottom:8px}
+  .pop td{padding:3px 0;vertical-align:top;border-bottom:1px solid #1b2942}
+  .pop td.k{color:var(--muted);width:44%}
+  .pop .ok-g{color:#5ee6a8}
+  .pop .no-g{color:#ff8a8a}
+  .pop .dim{color:var(--muted)}
+  .pop .warn{color:#ffcc7a;font-size:11px;margin:6px 0}
+  .gallery{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px}
+  .gallery img{width:100%;height:64px;object-fit:cover;border-radius:7px;cursor:zoom-in;background:#000}
+  .pop .hint{color:#6d7f9f;font-size:11px;margin-top:8px}
+
+  /* ---------- лайтбокс ---------- */
+  .lb{position:fixed;inset:0;z-index:3000;background:rgba(5,9,18,.94);display:none;
+    align-items:center;justify-content:center;flex-direction:column}
+  .lb.on{display:flex}
+  .lb img{max-width:92vw;max-height:84vh;border-radius:8px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+  .lb .bar{display:flex;gap:14px;align-items:center;margin-top:12px;color:#cfdcf3;font-size:13px}
+  .lb button{background:#1b2942;color:#e8eef9;border:1px solid #2a3a5c;border-radius:9px;
+    padding:7px 14px;font-size:13px;cursor:pointer}
+  .lb button:hover{background:#22324f}
+
+  .legend{position:absolute;z-index:1000;right:12px;bottom:12px;background:rgba(17,28,51,.92);
+    border:1px solid var(--line);border-radius:11px;padding:8px 11px;font-size:12px;color:var(--muted);
+    line-height:1.9}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}
+  @media (max-width:600px){
+    .topbar{right:12px;width:auto}
+    .list{max-height:24vh}
+    .legend{display:none}
+  }
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div class="topbar">
+  <h1>Объекты связи · Рыбно-Слободский р-н</h1>
+  <div class="sub">32 объекта из таблицы «Наличие заземления» · фото — при наведении и по клику</div>
+
+  <div class="stats">
+    <div class="stat"><b id="stat-all">0</b><span>объектов</span></div>
+    <div class="stat"><b id="stat-photo">0</b><span>с фото</span></div>
+    <div class="stat bad"><b id="stat-bad">0</b><span>без заземления</span></div>
+  </div>
+
+  <div class="filters" id="typeFilters">
+    <label class="chip" data-type="здание"><input type="checkbox" checked><i class="d" style="background:var(--house)"></i>АТС (здание)</label>
+    <label class="chip" data-type="Термошкаф"><input type="checkbox" checked><i class="d" style="background:var(--termo)"></i>Термошкаф</label>
+    <label class="chip" data-type="контейнер"><input type="checkbox" checked><i class="d" style="background:var(--cont)"></i>Контейнер</label>
+    <label class="chip" data-type="БС"><input type="checkbox" checked><i class="d" style="background:var(--bs)"></i>БС</label>
+  </div>
+
+  <div class="row">
+    <label class="toggle"><input type="checkbox" id="cb-problem"> только проблемные</label>
+    <label class="toggle"><input type="checkbox" id="cb-vill" checked> сёла</label>
+  </div>
+
+  <input class="search" id="q" placeholder="Поиск: село, объект, адрес…">
+
+  <div class="row">
+    <button class="btn" id="btn-fit">Показать весь район</button>
+  </div>
+
+  <div class="list" id="list"></div>
+</div>
+
+<div class="legend">
+  <div><i style="background:#ff7a1a"></i>АТС (здание)</div>
+  <div><i style="background:#8b5cf6"></i>Термошкаф</div>
+  <div><i style="background:#14b8a6"></i>Контейнер</div>
+  <div><i style="background:#22c55e"></i>Базовая станция (БС)</div>
+  <div><i style="background:#ef4444"></i>красная метка — нет заземления</div>
+</div>
+
+<div class="lb" id="lb">
+  <img id="lb-img" alt="">
+  <div class="bar">
+    <button id="lb-prev">←</button>
+    <span id="lb-cap"></span>
+    <button id="lb-next">→</button>
+    <button id="lb-close">Закрыть (Esc)</button>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="data/settlements.js?v=20261209"></script>
+<script src="data/objects.js?v=20261209q"></script>
+<script>
+(() => {
+  'use strict';
+
+  const map = L.map('map', { zoomControl: true, minZoom: 8 })
+    .setView(window.MAP_CENTER || [55.5, 50.25], window.MAP_ZOOM || 10);
+
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '© OpenStreetMap'
+  }).addTo(map);
+
+  const villages = window.SETTLEMENTS || [];
+  const objects  = window.OBJECTS || [];
+
+  const objLayer  = L.layerGroup().addTo(map);
+  const villLayer = L.layerGroup().addTo(map);
+
+  const TYPE_CLASS = { 'здание': 'house', 'Термошкаф': 'termo', 'контейнер': 'cont', 'БС': 'bs' };
+  const TYPE_GLYPH = { 'здание': 'А', 'Термошкаф': 'Т', 'контейнер': 'К', 'БС': 'Б' };
+  const TYPE_COLOR = { 'здание': '#ff7a1a', 'Термошкаф': '#8b5cf6', 'контейнер': '#14b8a6', 'БС': '#22c55e' };
+
+  /* ---------------- сёла ---------------- */
+  const villMarkers = [];
+  villages.forEach(v => {
+    const m = L.circleMarker([v.lat, v.lon], {
+      radius: 4.5, color: '#0f172a', weight: 1.5, fillColor: '#7fb3ff', fillOpacity: 1
+    }).bindTooltip(`${v.n} <span style="opacity:.6">· ${v.t}</span>`, {
+      direction: 'top', className: 'vlabel', offset: [0, -4]
+    });
+    m.addTo(villLayer);
+    villMarkers.push({ m, v });
+  });
+
+  /* ---------------- объекты ---------------- */
+  const markerById = {};
+  const markerList = [];
+
+  objects.forEach(o => {
+    const cls   = TYPE_CLASS[o.type] || 'house';
+    const glyph = TYPE_GLYPH[o.type] || '?';
+    const noGnd = o.ground === 'Не имеется';
+
+    const icon = L.divIcon({
+      className: '',
+      iconSize: [30, 30],
+      iconAnchor: [15, 28],
+      tooltipAnchor: [0, -26],
+      popupAnchor: [0, -26],
+      html: `<div class="pin ${cls}"><span>${glyph}</span>${noGnd ? '<i class="flag"></i>' : ''}</div>`
+    });
+
+    const photos = (o.photos || []).filter(Boolean);
+    const first  = photos[0];
+
+    const tip = `
+      ${first ? `<img src="${attr(first)}" alt="">` : ''}
+      <div class="cap">
+        <b>${esc(titleOf(o))}</b>
+        <i>${esc(o.village || '')}</i>
+        <span class="chipx">${esc(o.type)}${noGnd ? ' · нет заземления' : ''}</span>
+      </div>`;
+
+    const m = L.marker([o.lat, o.lon], { icon, riseOnHover: true })
+      .bindTooltip(tip, { direction: 'top', className: 'atc-tip', opacity: 1 })
+      .bindPopup(popupHtml(o), { maxWidth: 340, minWidth: 300 });
+
+    m.addTo(objLayer);
+    markerById[o.id] = m;
+    markerList.push({ m, o });
+  });
+
+  function titleOf(o) {
+    if (o.name === 'ОПТС') return 'ОПТС Рыбная Слобода';
+    if (o.type === 'здание') return 'АТС ' + o.name;
+    if (o.type === 'БС') return (o.name.startsWith('БС') ? o.name : 'БС ' + o.name);
+    return o.name;
+  }
+
+  function popupHtml(o) {
+    const photos = (o.photos || []).filter(Boolean);
+    const noGnd  = o.ground === 'Не имеется';
+    const badOk  = /не соответ/i.test(o.ok || '');
+    const gndCls = o.ground ? (noGnd ? 'no-g' : 'ok-g') : 'dim';
+    const okCls  = !o.ok ? 'dim' : (badOk ? 'no-g' : 'ok-g');
+    const g = photos.map((p, i) => `<img src="${attr(p)}" data-i="${i}" alt="">`).join('');
+    return `<div class="pop">
+      <h3>${esc(titleOf(o))}</h3>
+      <div class="meta">${esc(o.village || '')}</div>
+      <table>
+        <tr><td class="k">Тип объекта</td><td>${esc(o.type)}</td></tr>
+        <tr><td class="k">Адрес</td><td>${esc(shortAddr(o))}</td></tr>
+        <tr><td class="k">Заземление</td><td class="${gndCls}">${esc(o.ground || 'нет данных')}</td></tr>
+        <tr><td class="k">Дата измерения</td><td>${esc(o.date || '—')}</td></tr>
+        <tr><td class="k">Сопротивление</td><td>${o.ohm ? esc(o.ohm) + ' Ом' : '—'}</td></tr>
+        <tr><td class="k">Соответствие</td><td class="${okCls}">${esc(o.ok || 'нет данных')}</td></tr>
+      </table>
+      ${o.approx ? '<div class="warn">Точка поставлена по центру населённого пункта — координаты ориентировочные.</div>' : ''}
+      ${photos.length
+        ? `<div class="gallery" data-gallery="${attr(o.id)}">${g}</div>
+           <div class="hint">Нажмите на фото, чтобы открыть полностью</div>`
+        : '<div class="hint">Фото для этого объекта пока не добавлено</div>'}
+    </div>`;
+  }
+
+  function shortAddr(o) {
+    return String(o.address || '').replace(/^Рыбно-Слободский р-н,\s*/i, '');
+  }
+
+  /* ---------------- лайтбокс ---------------- */
+  const lb     = document.getElementById('lb');
+  const lbImg  = document.getElementById('lb-img');
+  const lbCap  = document.getElementById('lb-cap');
+  let lbSet = [], lbIdx = 0, lbTitle = '';
+
+  function openLb(photos, i, title) { lbSet = photos; lbIdx = i; lbTitle = title; renderLb(); lb.classList.add('on'); }
+  function renderLb() { lbImg.src = lbSet[lbIdx]; lbCap.textContent = `${lbTitle} — ${lbIdx + 1} / ${lbSet.length}`; }
+  function closeLb() { lb.classList.remove('on'); lbImg.src = ''; }
+
+  document.getElementById('lb-close').onclick = closeLb;
+  document.getElementById('lb-prev').onclick  = () => { lbIdx = (lbIdx - 1 + lbSet.length) % lbSet.length; renderLb(); };
+  document.getElementById('lb-next').onclick  = () => { lbIdx = (lbIdx + 1) % lbSet.length; renderLb(); };
+  lb.addEventListener('click', e => { if (e.target === lb) closeLb(); });
+  document.addEventListener('keydown', e => {
+    if (!lb.classList.contains('on')) return;
+    if (e.key === 'Escape') closeLb();
+    if (e.key === 'ArrowLeft') document.getElementById('lb-prev').click();
+    if (e.key === 'ArrowRight') document.getElementById('lb-next').click();
+  });
+
+  map.on('popupopen', e => {
+    const gal = e.popup.getElement().querySelector('.gallery');
+    if (!gal) return;
+    const o = objects.find(x => x.id === gal.dataset.gallery);
+    if (!o) return;
+    gal.addEventListener('click', ev => {
+      const img = ev.target.closest('img');
+      if (!img) return;
+      openLb((o.photos || []).filter(Boolean), +img.dataset.i, titleOf(o));
+    });
+  });
+
+  /* ---------------- фильтры и список ---------------- */
+  const listEl   = document.getElementById('list');
+  const searchEl = document.getElementById('q');
+  const cbProb   = document.getElementById('cb-problem');
+  const cbVill   = document.getElementById('cb-vill');
+  const typeBoxes = [...document.querySelectorAll('#typeFilters .chip')];
+
+  function activeTypes() {
+    return new Set(typeBoxes
+      .filter(c => c.querySelector('input').checked)
+      .map(c => c.dataset.type));
+  }
+
+  function passes(o, types, q, onlyProblem) {
+    if (!types.has(o.type)) return false;
+    if (onlyProblem && o.ground !== 'Не имеется') return false;
+    if (!q) return true;
+    const hay = [o.name, o.village, o.address, o.type, o.ground, o.ok].join(' ').toLowerCase();
+    return hay.includes(q);
+  }
+
+  function apply() {
+    const types = activeTypes();
+    const q = searchEl.value.trim().toLowerCase();
+    const onlyProblem = cbProb.checked;
+
+    typeBoxes.forEach(c => c.classList.toggle('off', !c.querySelector('input').checked));
+
+    markerList.forEach(({ m, o }) => {
+      if (passes(o, types, q, onlyProblem)) { if (!objLayer.hasLayer(m)) m.addTo(objLayer); }
+      else objLayer.removeLayer(m);
+    });
+
+    villMarkers.forEach(({ m, v }) => {
+      const vis = !q || v.n.toLowerCase().includes(q);
+      if (vis) { if (!villLayer.hasLayer(m)) m.addTo(villLayer); }
+      else villLayer.removeLayer(m);
+    });
+
+    const shown = objects.filter(o => passes(o, types, q, onlyProblem));
+    listEl.innerHTML = shown.length ? shown.map(o => {
+      const ph = (o.photos || []).filter(Boolean)[0];
+      return `<div class="list-item" data-id="${attr(o.id)}">
+        ${ph
+          ? `<img src="${attr(ph)}" alt="" style="width:34px;height:26px;object-fit:cover;border-radius:6px;flex:0 0 34px">`
+          : `<div class="ic" style="background:${TYPE_COLOR[o.type] || '#666'}">${TYPE_GLYPH[o.type] || '?'}</div>`}
+        <div><div class="t">${esc(titleOf(o))}</div>
+          <div class="s">${esc(o.village || '')} · ${esc(o.type)}</div></div>
+        ${o.ground === 'Не имеется' ? '<i class="warn-dot" title="Нет заземления"></i>' : ''}
+      </div>`;
+    }).join('') : '<div class="empty">Ничего не найдено.</div>';
+  }
+
+  listEl.addEventListener('click', e => {
+    const it = e.target.closest('.list-item');
+    if (!it) return;
+    const o = objects.find(x => x.id === it.dataset.id);
+    if (!o) return;
+    map.flyTo([o.lat, o.lon], 14, { duration: .55 });
+    setTimeout(() => markerById[o.id].openPopup(), 620);
+  });
+
+  searchEl.addEventListener('input', apply);
+  cbProb.addEventListener('change', apply);
+  typeBoxes.forEach(c => c.querySelector('input').addEventListener('change', apply));
+
+  cbVill.addEventListener('change', e => {
+    e.target.checked ? map.addLayer(villLayer) : map.removeLayer(villLayer);
+  });
+
+  document.getElementById('btn-fit').onclick = () => {
+    const pts = objects.map(o => [o.lat, o.lon]);
+    if (!pts.length) return;
+    map.fitBounds(L.latLngBounds(pts).pad(0.15));
+  };
+
+  /* ---------------- статистика ---------------- */
+  document.getElementById('stat-all').textContent   = objects.length;
+  document.getElementById('stat-photo').textContent = objects.filter(o => (o.photos || []).filter(Boolean).length).length;
+  document.getElementById('stat-bad').textContent   = objects.filter(o => o.ground === 'Не имеется').length;
+
+  apply();
+
+  /* ---------------- утилиты ---------------- */
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  function attr(s) { return esc(s); }
+})();
+</script>
+</body>
+</html>
